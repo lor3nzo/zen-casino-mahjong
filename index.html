@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zen Casino Mahjong</title>
+<style>
+/* ============ 5. Visual Design System ============ */
+:root {
+  /* Table surface */
+  --felt-base:       #2C5F45;
+  --felt-mid:        #315C42;
+  --felt-dark:       #1E4030;
+
+  /* Tile face */
+  --ivory-face:      #F5F0E8;
+  --ivory-highlight: #FDFAF5;
+  --ivory-shadow:    #D4CDBE;
+  --ivory-edge-1:    #B9B0A0;
+  --ivory-edge-2:    #968C7C;
+
+  /* Symbol inks */
+  --ink-dark:        #1A1008;
+  --ink-red:         #8B1A1A;
+  --ink-blue:        #1A2E5A;
+  --ink-green:       #0D5B45;
+
+  /* Accent */
+  --gold-trim:       #C9A84C;
+  --gold-dim:        #8A6E2F;
+  --gold-soft:       rgba(201, 168, 76, 0.42);
+
+  /* UI */
+  --ui-text:         rgba(245, 240, 232, 0.82);
+  --ui-muted:        rgba(245, 240, 232, 0.48);
+  --ui-ghost:        rgba(245, 240, 232, 0.08);
+  --ui-ghost-hover:  rgba(201, 168, 76, 0.16);
+
+  /* Feedback */
+  --danger:          #B24A4A;
+  --success:         #7FC7A4;
+
+  /* Typography */
+  --font-ui:      Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-label:   11px;
+  --font-stat:    18px;
+  --font-tile:    28px;
+  --font-modal:   30px;
+
+  /* Tile dimensions */
+  --tile-w:          52px;
+  --tile-h:          68px;
+  --tile-depth:      6px;
+  --tile-radius:     6px;
+  --layer-offset-x:  4px;
+  --layer-offset-y:  5px;
+}
+
+/* ============ 7. Table and Background ============ */
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  color: var(--ui-text);
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 50%,
+      var(--felt-mid) 0%,
+      var(--felt-base) 55%,
+      var(--felt-dark) 100%
+    );
+}
+
+/* CSS-only felt grain texture */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+  opacity: 0.35;
+  z-index: 0;
+}
+
+/* Vignette */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+  z-index: 1;
+}
+
+#app, #scene {
+  position: fixed;
+  inset: 0;
+}
+
+#scene { z-index: 2; }
+
+#spotlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 42% 28% at 42% 28%, rgba(230,240,200,0.18), transparent 62%),
+    radial-gradient(ellipse 65% 45% at 50% 58%, rgba(80,140,80,0.10), transparent 70%);
+  mix-blend-mode: screen;
+}
+
+#table-stage {
+  position: absolute;
+  inset: 84px 24px 96px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#board-perspective {
+  transform: perspective(1200px) rotateX(14deg);
+  transform-origin: center center;
+  transform-style: preserve-3d;
+}
+
+#board-frame {
+  border: 2px solid var(--gold-trim);
+  box-shadow:
+    0 0 0 1px var(--gold-dim),
+    inset 0 0 40px rgba(0,0,0,0.3);
+  border-radius: 8px;
+  padding: 24px;
+  position: relative;
+  transform-origin: center center;
+}
+
+#board {
+  position: relative;
+}
+
+/* ============ 8-9. Tile Rendering and States ============ */
+.tile {
+  position: absolute;
+  width: var(--tile-w);
+  height: var(--tile-h);
+  border-radius: var(--tile-radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  cursor: pointer;
+  color: var(--ink-dark);
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255,255,255,0.86), transparent 26%),
+    linear-gradient(145deg, var(--ivory-highlight) 0%, var(--ivory-face) 42%, var(--ivory-shadow) 100%);
+  box-shadow:
+    4px  4px  0   var(--ivory-edge-1),
+    5px  5px  0   var(--ivory-edge-2),
+    7px  10px 22px rgba(0,0,0,0.55),
+    inset  1px  1px 4px rgba(255,255,255,0.78),
+    inset -1px -1px 4px rgba(0,0,0,0.13);
+  transition:
+    transform    120ms ease,
+    box-shadow   120ms ease,
+    filter       120ms ease,
+    opacity      220ms ease;
+}
+
+.tile[hidden] {
+  display: none !important;
+}
+
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: calc(var(--tile-radius) - 2px);
+  border: 1px solid rgba(80, 65, 42, 0.12);
+  pointer-events: none;
+}
+
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+  opacity: 0.34;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--gold-trim);
+  outline-offset: 2px;
+}
+
+.tile-symbol {
+  position: relative;
+  z-index: 1;
+  font-size: var(--font-tile);
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 rgba(255,255,255,0.42));
+}
+
+.ink-dark  .tile-symbol { color: var(--ink-dark); }
+.ink-red   .tile-symbol { color: var(--ink-red); }
+.ink-blue  .tile-symbol { color: var(--ink-blue); }
+.ink-green .tile-symbol { color: var(--ink-green); }
+
+.tile.exposed:hover {
+  transform: translate(-1px, -3px);
+  box-shadow:
+    5px  6px  0   var(--ivory-edge-1),
+    6px  7px  0   var(--ivory-edge-2),
+    9px  14px 28px rgba(0,0,0,0.62),
+    0    0    18px rgba(201,168,76,0.16),
+    inset  1px  1px 4px rgba(255,255,255,0.82),
+    inset -1px -1px 4px rgba(0,0,0,0.13);
+}
+
+.tile.selected {
+  transform: translate(-2px, -5px);
+  background:
+    radial-gradient(circle at 28% 22%, rgba(255,255,255,0.92), transparent 28%),
+    linear-gradient(145deg, #FFFCF2 0%, #F8F3E6 42%, #E8E0D0 100%);
+  box-shadow:
+    5px  6px  0   var(--ivory-edge-1),
+    6px  7px  0   var(--ivory-edge-2),
+    10px 16px 32px rgba(0,0,0,0.68),
+    0    0    0  2px var(--gold-trim),
+    0    0    20px 4px var(--gold-soft),
+    inset  1px  1px 4px rgba(255,255,255,0.86),
+    inset -1px -1px 4px rgba(0,0,0,0.13);
+}
+
+.tile.blocked {
+  filter: brightness(0.62) saturate(0.5) contrast(0.9);
+  cursor: not-allowed;
+}
+
+/* Small corner label — disambiguates similar glyphs */
+.corner-label {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  z-index: 1;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.tile.hinted {
+  animation: hintPulse 0.9s ease-in-out 2;
+  outline: 2px solid var(--gold-trim);
+  outline-offset: 2px;
+}
+
+@keyframes hintPulse {
+  0%, 100% { transform: translateY(0);    box-shadow: 4px 4px 0 var(--ivory-edge-1), 5px 5px 0 var(--ivory-edge-2), 7px 10px 22px rgba(0,0,0,0.55), 0 0 0 2px var(--gold-trim); }
+  50%      { transform: translateY(-4px); box-shadow: 4px 4px 0 var(--ivory-edge-1), 5px 5px 0 var(--ivory-edge-2), 7px 10px 22px rgba(0,0,0,0.55), 0 0 22px 8px var(--gold-soft); }
+}
+
+.tile.invalid {
+  animation: tileShake 0.3s ease;
+}
+
+@keyframes tileShake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-5px); }
+  60%      { transform: translateX(5px); }
+  80%      { transform: translateX(-3px); }
+}
+
+.tile.removing {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: tileDissolve 360ms ease-out forwards;
+}
+
+@keyframes tileDissolve {
+  0%   { opacity: 1;    transform: scale(1)    translateY(0);    filter: blur(0); }
+  60%  { opacity: 0.42; transform: scale(0.94) translateY(-8px); filter: blur(1px); }
+  100% { opacity: 0;    transform: scale(0.86) translateY(-14px); filter: blur(3px); }
+}
+
+/* Win scatter */
+.tile.scatter {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: tileScatter 600ms ease-in forwards;
+  animation-delay: var(--scatter-delay, 0ms);
+}
+
+@keyframes tileScatter {
+  0%   { opacity: 1; transform: translate(0,0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(var(--sx, 0px), var(--sy, -120px)) rotate(var(--sr, 20deg)) scale(0.8); }
+}
+
+/* New game wave */
+.tile.wave-out {
+  pointer-events: none;
+  animation: waveOut 400ms ease forwards;
+  animation-delay: var(--wave-delay, 0ms);
+}
+
+@keyframes waveOut {
+  to { opacity: 0; transform: translateY(10px) scale(0.92); }
+}
+
+.tile.wave-in {
+  animation: waveIn 400ms ease backwards;
+  animation-delay: var(--wave-delay, 0ms);
+}
+
+@keyframes waveIn {
+  from { opacity: 0; transform: translateY(-10px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* ============ 19. HUD and Controls ============ */
+.floating-hud,
+.floating-controls {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  color: var(--ui-text);
+  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+}
+
+#hud-top {
+  top: 24px;
+  left: 34px;
+  right: 34px;
+  justify-content: space-between;
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 300;
+  letter-spacing: 0.08em;
+  color: var(--gold-trim);
+}
+
+.stats {
+  display: flex;
+  gap: 28px;
+}
+
+.stat-label {
+  display: block;
+  font-size: var(--font-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-weight: 300;
+  color: var(--ui-muted);
+  margin-bottom: 2px;
+}
+
+.stat strong {
+  font-size: var(--font-stat);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+#hud-bottom {
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 10px;
+  backdrop-filter: blur(8px);
+  border-radius: 999px;
+}
+
+.icon-btn {
+  border: 1px solid rgba(201,168,76,0.22);
+  background: var(--ui-ghost);
+  color: var(--ui-text);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-family: var(--font-ui);
+  font-size: var(--font-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  transition: background 180ms ease, border-color 180ms ease, transform 120ms ease;
+}
+
+.icon-btn:hover {
+  background: var(--ui-ghost-hover);
+  border-color: var(--gold-trim);
+  color: var(--gold-trim);
+  transform: translateY(-1px);
+}
+
+.icon-btn:focus-visible {
+  outline: 2px solid var(--gold-trim);
+  outline-offset: 2px;
+}
+
+/* ============ 20. Modals ============ */
+#modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(0,0,0,0.54);
+  backdrop-filter: blur(8px);
+}
+
+#modal {
+  min-width: 320px;
+  max-width: 90vw;
+  padding: 34px 38px;
+  border-radius: 18px;
+  border: 1px solid rgba(201,168,76,0.34);
+  background:
+    radial-gradient(ellipse at top, rgba(100,140,100,0.10), transparent 55%),
+    rgba(20, 40, 28, 0.92);
+  box-shadow: 0 26px 70px rgba(0,0,0,0.68), 0 0 26px rgba(201,168,76,0.12);
+  animation: modalAppear 0.3s ease forwards;
+  text-align: center;
+}
+
+@keyframes modalAppear {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+#modalTitle {
+  font-family: var(--font-display);
+  font-size: var(--font-modal);
+  font-weight: 300;
+  margin: 0 0 14px;
+  color: var(--gold-trim);
+  letter-spacing: 0.04em;
+}
+
+#modalBody {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--ui-text);
+  margin-bottom: 22px;
+}
+
+#modalBody .modal-stats {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+  margin-top: 10px;
+}
+
+#modalBody .modal-stat span {
+  display: block;
+  font-size: var(--font-label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ui-muted);
+}
+
+#modalBody .modal-stat strong {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+#modalActions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hidden { display: none !important; }
+
+/* ============ 22. Responsive ============ */
+@media (max-width: 1024px) {
+  :root {
+    --tile-w: 44px;
+    --tile-h: 58px;
+    --layer-offset-x: 3px;
+    --layer-offset-y: 4px;
+    --font-tile: 24px;
+  }
+  #board-perspective {
+    transform: perspective(1000px) rotateX(10deg);
+  }
+  .floating-hud, .floating-controls { gap: 14px; }
+  .stats { gap: 18px; }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --tile-w: 36px;
+    --tile-h: 48px;
+    --layer-offset-x: 2px;
+    --layer-offset-y: 3px;
+    --font-tile: 20px;
+  }
+  #board-perspective {
+    transform: perspective(1000px) rotateX(6deg);
+  }
+  #hud-top { left: 16px; right: 16px; }
+  #hud-top .brand { display: none; }
+  .stat-label     { display: none; }
+  #hud-bottom     { gap: 6px; }
+  .icon-btn       { padding: 10px 10px; }
+  #table-stage    { inset: 64px 8px 84px 8px; }
+}
+
+/* ============ 21. Reduced Motion ============ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration:        0.01ms !important;
+    animation-iteration-count: 1      !important;
+    transition-duration:       0.01ms !important;
+    scroll-behavior:           auto   !important;
+  }
+}
+
+body.reduced-motion *,
+body.reduced-motion *::before,
+body.reduced-motion *::after {
+  animation-duration:        0.01ms !important;
+  animation-iteration-count: 1      !important;
+  transition-duration:       0.01ms !important;
+}
+</style>
+</head>
+<body>
+<main id="app" aria-label="Zen Casino Mahjong Solitaire">
+  <section id="scene">
+
+    <!-- Lighting overlay -->
+    <div id="spotlight" aria-hidden="true"></div>
+
+    <!-- Top HUD -->
+    <header id="hud-top" class="floating-hud">
+      <div class="brand">Zen Mahjong</div>
+      <div class="stats" aria-label="Game statistics">
+        <div class="stat"><span class="stat-label">Score</span><strong id="score">0</strong></div>
+        <div class="stat"><span class="stat-label">Moves</span><strong id="moves">0</strong></div>
+        <div class="stat"><span class="stat-label">Time</span><strong id="timer">00:00</strong></div>
+        <div class="stat"><span class="stat-label">Tiles</span><strong id="remaining">144</strong></div>
+      </div>
+    </header>
+
+    <!-- Board -->
+    <section id="table-stage" aria-label="Game table">
+      <div id="board-perspective">
+        <div id="board-frame">
+          <div id="board" aria-label="Mahjong board" role="region"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom controls -->
+    <nav id="hud-bottom" class="floating-controls" aria-label="Game controls">
+      <button id="hintBtn"    class="icon-btn" aria-label="Show hint (H)">Hint</button>
+      <button id="undoBtn"    class="icon-btn" aria-label="Undo last move (U)">Undo</button>
+      <button id="shuffleBtn" class="icon-btn" aria-label="Shuffle remaining tiles">Shuffle</button>
+      <button id="newBtn"     class="icon-btn" aria-label="New game (N)">New</button>
+      <button id="pauseBtn"   class="icon-btn" aria-label="Pause game (P)">Pause</button>
+    </nav>
+
+    <!-- Modal overlay -->
+    <div id="modalOverlay" class="hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div id="modal">
+        <h2 id="modalTitle"></h2>
+        <div id="modalBody"></div>
+        <div id="modalActions"></div>
+      </div>
+    </div>
+
+  </section>
+</main>
+
+<script>
+'use strict';
+
+/* ============ Constants ============ */
+const REMOVE_ANIM_MS = 380;
+
+/* ============ 11.4 TURTLE_LAYOUT — 144 fixed positions ============ */
+const TURTLE_LAYOUT = (() => {
+  const L = [];
+  // Layer 0 — 87 tiles
+  const baseRows = [
+    { row: 0,  cols: range(2, 24) },   // 12
+    { row: 2,  cols: range(6, 20) },   // 8
+    { row: 4,  cols: range(4, 22) },   // 10
+    { row: 6,  cols: range(2, 24) },   // 12
+    { row: 8,  cols: range(2, 24) },   // 12
+    { row: 10, cols: range(4, 22) },   // 10
+    { row: 12, cols: range(6, 20) },   // 8
+    { row: 14, cols: range(2, 24) }    // 12
+  ];
+  baseRows.forEach(r => r.cols.forEach(col => L.push({ layer: 0, row: r.row, col })));
+  L.push({ layer: 0, row: 7, col: 0 });    // left wing
+  L.push({ layer: 0, row: 7, col: 26 });   // right wing 1
+  L.push({ layer: 0, row: 7, col: 28 });   // right wing 2
+
+  // Layer 1 — 6x6 = 36
+  for (let row = 2; row <= 12; row += 2)
+    for (let col = 8; col <= 18; col += 2)
+      L.push({ layer: 1, row, col });
+
+  // Layer 2 — 4x4 = 16
+  for (let row = 4; row <= 10; row += 2)
+    for (let col = 10; col <= 16; col += 2)
+      L.push({ layer: 2, row, col });
+
+  // Layer 3 — 2x2 = 4
+  for (let row = 6; row <= 8; row += 2)
+    for (let col = 12; col <= 14; col += 2)
+      L.push({ layer: 3, row, col });
+
+  // Layer 4 — capstone
+  L.push({ layer: 4, row: 7, col: 13 });
+
+  return L;
+
+  function range(start, end) {
+    const out = [];
+    for (let c = start; c <= end; c += 2) out.push(c);
+    return out;
+  }
+})();
+
+/* ============ 13. Tile Set — 144 tiles ============ */
+function createDeck() {
+  const deck = [];
+  let id = 0;
+  const cp = n => String.fromCodePoint(n);
+
+  // Characters (Man) 1-9, 4 each — ink-dark
+  for (let n = 1; n <= 9; n++)
+    for (let k = 0; k < 4; k++)
+      deck.push(make(`man_${n}`, `man_${n}`, cp(0x1F007 + n - 1), 'ink-dark'));
+
+  // Bamboo (Sou) 1-9, 4 each — ink-green
+  for (let n = 1; n <= 9; n++)
+    for (let k = 0; k < 4; k++)
+      deck.push(make(`bamboo_${n}`, `bamboo_${n}`, cp(0x1F010 + n - 1), 'ink-green'));
+
+  // Circles (Pin) 1-9, 4 each — ink-blue
+  for (let n = 1; n <= 9; n++)
+    for (let k = 0; k < 4; k++)
+      deck.push(make(`circle_${n}`, `circle_${n}`, cp(0x1F019 + n - 1), 'ink-blue'));
+
+  // Winds E/S/W/N, 4 each — ink-dark
+  const winds = ['east', 'south', 'west', 'north'];
+  winds.forEach((w, i) => {
+    for (let k = 0; k < 4; k++)
+      deck.push(make(`wind_${w}`, `wind_${w}`, cp(0x1F000 + i), 'ink-dark'));
+  });
+
+  // Dragons R/G/W, 4 each — ink-red
+  const dragons = ['red', 'green', 'white'];
+  dragons.forEach((d, i) => {
+    for (let k = 0; k < 4; k++)
+      deck.push(make(`dragon_${d}`, `dragon_${d}`, cp(0x1F004 + i), 'ink-red'));
+  });
+
+  // Seasons — 4 unique, all match each other — ink-red
+  for (let i = 0; i < 4; i++)
+    deck.push(make(`season_${i + 1}`, 'season', cp(0x1F026 + i), 'ink-red'));
+
+  // Flowers — 4 unique, all match each other — ink-red
+  for (let i = 0; i < 4; i++)
+    deck.push(make(`flower_${i + 1}`, 'flower', cp(0x1F022 + i), 'ink-red'));
+
+  return deck;
+
+  function make(type, group, unicode, ink) {
+    return {
+      id: id++, type, group, unicode, ink,
+      layer: 0, row: 0, col: 0,
+      removed: false, selected: false, el: null
+    };
+  }
+}
+
+function shuffleDeck(deck) {
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+function assignTilesToLayout(deck, layout) {
+  deck.forEach((tile, i) => {
+    tile.layer = layout[i].layer;
+    tile.row   = layout[i].row;
+    tile.col   = layout[i].col;
+  });
+  return deck;
+}
+
+/* ============ 12. Game State ============ */
+const state = {
+  tiles:          [],
+  selected:       null,
+  history:        [],
+  score:          0,
+  moves:          0,
+  startTime:      null,
+  timerInterval:  null,
+  elapsedSeconds: 0,
+  paused:         false,
+  gameOver:       false,
+  hintsEnabled:   true,
+  soundEnabled:   false,
+  reducedAnim:    false
+};
+
+/* ============ DOM refs ============ */
+const boardEl     = document.getElementById('board');
+const frameEl     = document.getElementById('board-frame');
+const stageEl     = document.getElementById('table-stage');
+const scoreEl     = document.getElementById('score');
+const movesEl     = document.getElementById('moves');
+const timerEl     = document.getElementById('timer');
+const remainingEl = document.getElementById('remaining');
+const overlayEl   = document.getElementById('modalOverlay');
+const modalTitle  = document.getElementById('modalTitle');
+const modalBody   = document.getElementById('modalBody');
+const modalActions= document.getElementById('modalActions');
+const pauseBtn    = document.getElementById('pauseBtn');
+
+/* ============ Metrics (read CSS vars so breakpoints stay in sync) ============ */
+function metrics() {
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    w:  parseFloat(cs.getPropertyValue('--tile-w'))  || 52,
+    h:  parseFloat(cs.getPropertyValue('--tile-h'))  || 68,
+    ox: parseFloat(cs.getPropertyValue('--layer-offset-x')) || 4,
+    oy: parseFloat(cs.getPropertyValue('--layer-offset-y')) || 5
+  };
+}
+
+/* ============ 11.2 positionTile + board centering ============ */
+function positionTile(tile, m, offsetX, offsetY) {
+  const x = (tile.col * m.w / 2) + (tile.layer * m.ox) - offsetX;
+  const y = (tile.row * m.h / 2) - (tile.layer * m.oy) - offsetY;
+  tile.el.style.left   = `${x}px`;
+  tile.el.style.top    = `${y}px`;
+  tile.el.style.zIndex = tile.layer * 100 + tile.row * 2 + tile.col;
+}
+
+function layoutBoard() {
+  const m = metrics();
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  state.tiles.forEach(t => {
+    const x = (t.col * m.w / 2) + (t.layer * m.ox);
+    const y = (t.row * m.h / 2) - (t.layer * m.oy);
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+  });
+  boardEl.style.width  = `${maxX - minX + m.w}px`;
+  boardEl.style.height = `${maxY - minY + m.h}px`;
+  state.tiles.forEach(t => positionTile(t, m, minX, minY));
+  fitBoard();
+}
+
+function fitBoard() {
+  // Scale via transform only — never change tile dimensions in JS
+  frameEl.style.transform = 'scale(1)';
+  const avail = stageEl.getBoundingClientRect();
+  const frame = frameEl.getBoundingClientRect();
+  const scale = Math.min(1, avail.width / frame.width, avail.height / frame.height);
+  frameEl.style.transform = `scale(${scale})`;
+}
+
+/* ============ renderBoard ============ */
+function renderBoard() {
+  boardEl.innerHTML = '';
+  state.tiles.forEach(tile => {
+    const el = document.createElement('div');
+    el.className = `tile ${tile.ink}`;
+    el.setAttribute('role', 'button');
+    el.dataset.id = tile.id;
+
+    const sym = document.createElement('span');
+    sym.className = 'tile-symbol';
+    sym.setAttribute('aria-hidden', 'true');
+    sym.textContent = tile.unicode;
+    el.appendChild(sym);
+
+    const lbl = document.createElement('span');
+    lbl.className = 'corner-label';
+    lbl.setAttribute('aria-hidden', 'true');
+    lbl.textContent = cornerLabel(tile);
+    el.appendChild(lbl);
+
+    el.addEventListener('click', () => onTileClick(tile));
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onTileClick(tile);
+      }
+    });
+
+    tile.el = el;
+    boardEl.appendChild(el);
+  });
+  layoutBoard();
+  updateExposureStates();
+}
+
+/* ============ 15. Exposure Logic ============ */
+function footprint(tile) {
+  return {
+    left:   tile.col,
+    right:  tile.col + 2,
+    top:    tile.row,
+    bottom: tile.row + 2,
+    layer:  tile.layer
+  };
+}
+
+function rangesOverlap(a1, a2, b1, b2) {
+  return a1 < b2 && b1 < a2;
+}
+
+function footprintsOverlap(a, b) {
+  const A = footprint(a);
+  const B = footprint(b);
+  return !(
+    A.right  <= B.left  ||
+    A.left   >= B.right ||
+    A.bottom <= B.top   ||
+    A.top    >= B.bottom
+  );
+}
+
+function hasTileAbove(tile) {
+  return state.tiles.some(other =>
+    !other.removed &&
+    other.layer > tile.layer &&
+    footprintsOverlap(tile, other)
+  );
+}
+
+function isLeftOpen(tile) {
+  return !state.tiles.some(other =>
+    !other.removed &&
+    other.layer === tile.layer &&
+    other.col + 2 === tile.col &&
+    rangesOverlap(tile.row, tile.row + 2, other.row, other.row + 2)
+  );
+}
+
+function isRightOpen(tile) {
+  return !state.tiles.some(other =>
+    !other.removed &&
+    other.layer === tile.layer &&
+    other.col === tile.col + 2 &&
+    rangesOverlap(tile.row, tile.row + 2, other.row, other.row + 2)
+  );
+}
+
+function isExposed(tile) {
+  if (tile.removed) return false;
+  return !hasTileAbove(tile) && (isLeftOpen(tile) || isRightOpen(tile));
+}
+
+function tileName(tile) {
+  return tile.type.replace(/_/g, ' ');
+}
+
+function cornerLabel(tile) {
+  const [suit, val] = tile.type.split('_');
+  if (suit === 'man')    return 'M' + val;
+  if (suit === 'bamboo') return 'B' + val;
+  if (suit === 'circle') return 'C' + val;
+  if (suit === 'wind')   return val[0].toUpperCase();   // E S W N
+  if (suit === 'dragon') return 'D' + val[0].toUpperCase();
+  if (suit === 'season') return 'Sn';
+  if (suit === 'flower') return 'Fl';
+  return '';
+}
+
+function updateExposureStates() {
+  state.tiles.forEach(tile => {
+    if (tile.removed) return;
+    const exposed = isExposed(tile);
+    tile.el.classList.toggle('exposed', exposed);
+    tile.el.classList.toggle('blocked', !exposed);
+    tile.el.setAttribute('tabindex', exposed ? '0' : '-1');
+    tile.el.setAttribute('aria-label', `${tileName(tile)}, ${exposed ? 'exposed' : 'blocked'}`);
+  });
+}
+
+/* ============ 16. Interaction Flow ============ */
+function onTileClick(tile) {
+  if (state.paused || state.gameOver) return;
+  if (!isExposed(tile)) {
+    // Blocked tile — visible feedback instead of silent ignore
+    tile.el.classList.add('invalid');
+    setTimeout(() => tile.el.classList.remove('invalid'), 320);
+    return;
+  }
+
+  if (!state.startTime) startTimer();
+
+  if (!state.selected) {
+    selectTile(tile);
+    return;
+  }
+
+  if (state.selected.id === tile.id) {
+    deselectTile();
+    return;
+  }
+
+  if (isMatch(state.selected, tile)) {
+    removePair(state.selected, tile);
+    return;
+  }
+
+  // Invalid pair — shake, then reselect new tile
+  const prev = state.selected;
+  tile.el.classList.add('invalid');
+  prev.el.classList.add('invalid');
+  setTimeout(() => {
+    tile.el.classList.remove('invalid');
+    prev.el.classList.remove('invalid');
+    deselectTile();
+    selectTile(tile);
+  }, 320);
+}
+
+function selectTile(tile) {
+  tile.selected = true;
+  tile.el.classList.add('selected');
+  state.selected = tile;
+}
+
+function deselectTile() {
+  if (state.selected) {
+    state.selected.selected = false;
+    state.selected.el.classList.remove('selected');
+    state.selected = null;
+  }
+}
+
+function removePair(a, b) {
+  state.history.push([a.id, b.id]);
+  state.moves += 1;
+  state.score = Math.max(0, state.score + 100);
+
+  a.el.classList.remove('selected');
+  b.el.classList.remove('selected');
+  a.selected = b.selected = false;
+  a.el.classList.add('removing');
+  b.el.classList.add('removing');
+  state.selected = null;
+
+  setTimeout(() => {
+    a.removed = true;
+    b.removed = true;
+    a.el.hidden = true;
+    b.el.hidden = true;
+    a.el.classList.remove('removing');
+    b.el.classList.remove('removing');
+
+    updateExposureStates();
+    updateHUD();
+
+    if (checkWin())            { stopTimer(); winSequence(); }
+    else if (!hasValidMoves()) { stopTimer(); showDeadlockModal(); }
+  }, REMOVE_ANIM_MS);
+}
+
+function undo() {
+  if (state.paused || !state.history.length) return;
+  closeModal();
+  const [idA, idB] = state.history.pop();
+  const a = state.tiles.find(t => t.id === idA);
+  const b = state.tiles.find(t => t.id === idB);
+
+  a.removed = false;
+  b.removed = false;
+  a.el.hidden = false;
+  b.el.hidden = false;
+
+  state.moves = Math.max(0, state.moves - 1);
+  state.score = Math.max(0, state.score - 100 - 10); // remove pair points + undo penalty
+  state.gameOver = false;
+
+  deselectTile();
+  updateExposureStates();
+  updateHUD();
+  if (state.startTime && !state.timerInterval) startTimer(true);
+}
+
+/* ============ 17. Matching Rules ============ */
+function isMatch(a, b) {
+  if (!a || !b)      return false;
+  if (a.id === b.id) return false;
+  if (a.group === 'season' && b.group === 'season') return true;
+  if (a.group === 'flower' && b.group === 'flower') return true;
+  return a.type === b.type;
+}
+
+/* ============ 25. Deadlock Detection ============ */
+function hasValidMoves() {
+  const exposed = state.tiles.filter(t => !t.removed && isExposed(t));
+  for (let i = 0; i < exposed.length; i++) {
+    for (let j = i + 1; j < exposed.length; j++) {
+      if (isMatch(exposed[i], exposed[j])) return true;
+    }
+  }
+  return false;
+}
+
+function checkWin() {
+  return state.tiles.every(t => t.removed);
+}
+
+/* ============ Timer ============ */
+function startTimer(resume = false) {
+  if (!resume) {
+    state.startTime = new Date();
+    state.elapsedSeconds = 0;
+  }
+  clearInterval(state.timerInterval);
+  state.timerInterval = setInterval(() => {
+    if (state.paused) return;
+    state.elapsedSeconds += 1;
+    timerEl.textContent = formatTime(state.elapsedSeconds);
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(state.timerInterval);
+  state.timerInterval = null;
+}
+
+function formatTime(s) {
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+/* ============ HUD ============ */
+function updateHUD() {
+  scoreEl.textContent     = state.score.toLocaleString('en-US');
+  movesEl.textContent     = state.moves;
+  timerEl.textContent     = formatTime(state.elapsedSeconds);
+  remainingEl.textContent = state.tiles.filter(t => !t.removed).length;
+}
+
+/* ============ Hint ============ */
+function getHint() {
+  if (state.paused || state.gameOver || !state.hintsEnabled) return;
+  const exposed = state.tiles.filter(t => !t.removed && isExposed(t));
+  for (let i = 0; i < exposed.length; i++) {
+    for (let j = i + 1; j < exposed.length; j++) {
+      if (isMatch(exposed[i], exposed[j])) {
+        state.score = Math.max(0, state.score - 25);
+        updateHUD();
+        [exposed[i], exposed[j]].forEach(t => {
+          t.el.classList.remove('hinted');
+          void t.el.offsetWidth; // restart animation
+          t.el.classList.add('hinted');
+          setTimeout(() => t.el.classList.remove('hinted'), 1900);
+        });
+        return;
+      }
+    }
+  }
+}
+
+/* ============ Shuffle remaining ============ */
+function shuffleRemainingTiles() {
+  if (state.paused || state.gameOver) return;
+  const active = state.tiles.filter(t => !t.removed);
+  if (active.length < 4) return;
+
+  state.score = Math.max(0, state.score - 50);
+  deselectTile();
+
+  let attempts = 0;
+  do {
+    const pool = active.map(t => ({ type: t.type, group: t.group, unicode: t.unicode, ink: t.ink }));
+    shuffleDeck(pool);
+    active.forEach((t, i) => {
+      t.type    = pool[i].type;
+      t.group   = pool[i].group;
+      t.unicode = pool[i].unicode;
+      t.el.className = `tile ${pool[i].ink}`;
+      t.ink = pool[i].ink;
+      t.el.querySelector('.tile-symbol').textContent = pool[i].unicode;
+      t.el.querySelector('.corner-label').textContent = cornerLabel(t);
+    });
+    attempts++;
+  } while (!hasValidMoves() && attempts < 20);
+
+  updateExposureStates();
+  updateHUD();
+  if (!hasValidMoves()) { stopTimer(); showDeadlockModal(); }
+}
+
+/* ============ Modals ============ */
+let lastFocused = null;
+
+function openModal(title, bodyHTML, actions) {
+  modalTitle.textContent = title;
+  modalBody.innerHTML = bodyHTML;
+  modalActions.innerHTML = '';
+  actions.forEach(({ label, onClick }) => {
+    const btn = document.createElement('button');
+    btn.className = 'icon-btn';
+    btn.textContent = label;
+    btn.addEventListener('click', onClick);
+    modalActions.appendChild(btn);
+  });
+  lastFocused = document.activeElement;
+  overlayEl.classList.remove('hidden');
+  const first = modalActions.querySelector('button');
+  if (first) first.focus();
+}
+
+function closeModal() {
+  overlayEl.classList.add('hidden');
+  if (lastFocused && lastFocused.focus) lastFocused.focus();
+}
+
+function showWinModal() {
+  const timeBonus = Math.max(0, 3600 - state.elapsedSeconds);
+  state.score = Math.max(0, state.score + timeBonus);
+  state.gameOver = true;
+  updateHUD();
+  openModal(
+    '\u2726  Board Cleared  \u2726',
+    `<div class="modal-stats">
+       <div class="modal-stat"><span>Time</span><strong>${formatTime(state.elapsedSeconds)}</strong></div>
+       <div class="modal-stat"><span>Moves</span><strong>${state.moves}</strong></div>
+       <div class="modal-stat"><span>Score</span><strong>${state.score.toLocaleString('en-US')}</strong></div>
+     </div>
+     <p style="margin:14px 0 0; color: var(--ui-muted); font-size:13px;">Time bonus: +${timeBonus.toLocaleString('en-US')}</p>`,
+    [{ label: 'Play Again', onClick: () => { closeModal(); resetGame(); } }]
+  );
+}
+
+function showDeadlockModal() {
+  state.gameOver = true;
+  openModal(
+    'No Moves Remain',
+    `<p style="margin:0;">Undo your last move or start a new deal.</p>`,
+    [
+      { label: 'Undo',     onClick: () => { closeModal(); undo(); } },
+      { label: 'New Game', onClick: () => { closeModal(); resetGame(); } }
+    ]
+  );
+}
+
+function showPauseModal() {
+  openModal(
+    'Paused',
+    `<p style="margin:0 0 6px; color: var(--ui-muted); font-size: 13px;">Timer frozen. Take a breath.</p>`,
+    [
+      { label: `Sound: ${state.soundEnabled ? 'ON' : 'OFF'}`, onClick: e => {
+          state.soundEnabled = !state.soundEnabled;
+          e.target.textContent = `Sound: ${state.soundEnabled ? 'ON' : 'OFF'}`;
+      }},
+      { label: `Animations: ${state.reducedAnim ? 'Reduced' : 'Full'}`, onClick: e => {
+          state.reducedAnim = !state.reducedAnim;
+          document.body.classList.toggle('reduced-motion', state.reducedAnim);
+          e.target.textContent = `Animations: ${state.reducedAnim ? 'Reduced' : 'Full'}`;
+      }},
+      { label: `Hints: ${state.hintsEnabled ? 'ON' : 'OFF'}`, onClick: e => {
+          state.hintsEnabled = !state.hintsEnabled;
+          e.target.textContent = `Hints: ${state.hintsEnabled ? 'ON' : 'OFF'}`;
+      }},
+      { label: 'Restart', onClick: () => { togglePause(true); closeModal(); resetGame(); } },
+      { label: 'Resume',  onClick: () => togglePause() }
+    ]
+  );
+}
+
+function togglePause(forceResume = false) {
+  if (state.gameOver && !state.paused) return;
+  if (state.paused || forceResume) {
+    state.paused = false;
+    pauseBtn.textContent = 'Pause';
+    closeModal();
+  } else {
+    state.paused = true;
+    pauseBtn.textContent = 'Resume';
+    showPauseModal();
+  }
+}
+
+/* ============ Win scatter ============ */
+function winSequence() {
+  // Re-show tiles briefly and fan them outward as celebration
+  const m = metrics();
+  const bw = boardEl.offsetWidth / 2;
+  const bh = boardEl.offsetHeight / 2;
+  state.tiles.forEach((t, i) => {
+    t.el.hidden = false;
+    const cx = parseFloat(t.el.style.left) + m.w / 2 - bw;
+    const cy = parseFloat(t.el.style.top) + m.h / 2 - bh;
+    const mag = 1.4 + Math.random() * 0.8;
+    t.el.style.setProperty('--sx', `${cx * mag}px`);
+    t.el.style.setProperty('--sy', `${cy * mag - 60}px`);
+    t.el.style.setProperty('--sr', `${(Math.random() * 80 - 40).toFixed(0)}deg`);
+    t.el.style.setProperty('--scatter-delay', `${(i % 12) * 30}ms`);
+    t.el.classList.add('scatter');
+  });
+  setTimeout(() => {
+    state.tiles.forEach(t => {
+      t.el.classList.remove('scatter');
+      t.el.hidden = true;
+    });
+    showWinModal();
+  }, 1000);
+}
+
+/* ============ New game wave + reset ============ */
+function resetGame() {
+  stopTimer();
+  closeModal();
+
+  const hadTiles = state.tiles.length > 0;
+  const oldEls = state.tiles.filter(t => !t.removed).map(t => t.el);
+
+  const deal = () => {
+    state.tiles          = assignTilesToLayout(shuffleDeck(createDeck()), TURTLE_LAYOUT);
+    state.selected       = null;
+    state.history        = [];
+    state.score          = 0;
+    state.moves          = 0;
+    state.startTime      = null;
+    state.elapsedSeconds = 0;
+    state.paused         = false;
+    state.gameOver       = false;
+    pauseBtn.textContent = 'Pause';
+
+    renderBoard();
+
+    // wave in
+    state.tiles.forEach(t => {
+      t.el.style.setProperty('--wave-delay', `${t.col * 12}ms`);
+      t.el.classList.add('wave-in');
+      t.el.addEventListener('animationend', () => t.el.classList.remove('wave-in'), { once: true });
+    });
+
+    updateHUD();
+  };
+
+  if (hadTiles && oldEls.length) {
+    oldEls.forEach(el => {
+      const col = parseInt(el.style.zIndex || 0, 10) % 100;
+      el.style.setProperty('--wave-delay', `${(col % 30) * 10}ms`);
+      el.classList.add('wave-out');
+    });
+    setTimeout(deal, 450);
+  } else {
+    deal();
+  }
+}
+
+/* ============ Keyboard shortcuts + focus trap ============ */
+document.addEventListener('keydown', e => {
+  const modalOpen = !overlayEl.classList.contains('hidden');
+
+  if (modalOpen && e.key === 'Tab') {
+    // Focus trap
+    const focusables = overlayEl.querySelectorAll('button');
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last  = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault(); last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault(); first.focus();
+    }
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (modalOpen && state.paused) togglePause();
+    else if (modalOpen && !state.gameOver) closeModal();
+    return;
+  }
+
+  if (modalOpen) return;
+
+  switch (e.key.toLowerCase()) {
+    case 'h': getHint(); break;
+    case 'u': undo(); break;
+    case 'n': resetGame(); break;
+    case 'p': togglePause(); break;
+  }
+});
+
+/* ============ Wire controls ============ */
+document.getElementById('hintBtn').addEventListener('click', getHint);
+document.getElementById('undoBtn').addEventListener('click', undo);
+document.getElementById('shuffleBtn').addEventListener('click', shuffleRemainingTiles);
+document.getElementById('newBtn').addEventListener('click', resetGame);
+pauseBtn.addEventListener('click', () => togglePause());
+
+window.addEventListener('resize', () => {
+  layoutBoard();
+});
+
+/* ============ Boot ============ */
+resetGame();
+</script>
+</body>
+</html>
